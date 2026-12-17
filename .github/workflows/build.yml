@@ -1,58 +1,78 @@
+
 name: Build APK
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
       - name: Write project files
         run: |
-          mkdir -p proj && cd proj
-          mkdir -p .
-          cat > settings.gradle.kts <<'EOF_0'
+          mkdir -p proj
+          cd proj
+
+          cat > settings.gradle.kts <<'EOF'
           pluginManagement {
-              repositories { google(); mavenCentral(); gradlePluginPortal() }
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
           }
           dependencyResolutionManagement {
-              repositories { google(); mavenCentral() }
+              repositories {
+                  google()
+                  mavenCentral()
+              }
           }
           rootProject.name = "ScreenAI"
           include(":app")
-          EOF_0
-          mkdir -p .
-          cat > build.gradle.kts <<'EOF_1'
+          EOF
+
+          cat > build.gradle.kts <<'EOF'
           plugins {
               id("com.android.application") version "8.6.1" apply false
               id("org.jetbrains.kotlin.android") version "1.9.24" apply false
           }
-          EOF_1
-          mkdir -p .
-          cat > gradle.properties <<'EOF_2'
+          EOF
+
+          cat > gradle.properties <<'EOF'
           org.gradle.jvmargs=-Xmx2g
-          android.useAndroidX=false
+          android.useAndroidX=true
           kotlin.code.style=official
-          EOF_2
-          mkdir -p app
-          cat > app/build.gradle.kts <<'EOF_3'
+          EOF
+
+          mkdir -p app/src/main/java/ua/assistant/screenai
+
+          cat > app/build.gradle.kts <<'EOF'
           plugins {
               id("com.android.application")
               id("org.jetbrains.kotlin.android")
           }
+
           android {
               namespace = "ua.assistant.screenai"
               compileSdk = 35
+
               defaultConfig {
                   applicationId = "ua.assistant.screenai"
                   minSdk = 30
@@ -60,21 +80,26 @@ jobs:
                   versionCode = 1
                   versionName = "1.0"
               }
+
               buildTypes {
                   release {
                       isMinifyEnabled = false
                       signingConfig = signingConfigs.getByName("debug")
                   }
               }
+
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
                   targetCompatibility = JavaVersion.VERSION_17
               }
-              kotlinOptions { jvmTarget = "17" }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
           }
-          EOF_3
-          mkdir -p app/src/main
-          cat > app/src/main/AndroidManifest.xml <<'EOF_4'
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
@@ -86,331 +111,391 @@ jobs:
               <application
                   android:label="ШІ-помічник екрана"
                   android:icon="@android:drawable/sym_def_app_icon"
-                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
-                  android:allowBackup="false">
-                  <activity android:name=".MainActivity" android:exported="true">
+                  android:allowBackup="false"
+                  android:theme="@android:style/Theme.Material.NoActionBar">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN" />
                           <category android:name="android.intent.category.LAUNCHER" />
                       </intent-filter>
                   </activity>
+
                   <service
                       android:name=".OverlayService"
                       android:exported="false"
                       android:foregroundServiceType="mediaProjection" />
               </application>
           </manifest>
-          EOF_4
-          mkdir -p app/src/main/java/ua/assistant/screenai
-          cat > app/src/main/java/ua/assistant/screenai/MainActivity.kt <<'EOF_5'
+          EOF
+
+          cat > app/src/main/java/ua/assistant/screenai/MainActivity.kt <<'EOF'
           package ua.assistant.screenai
 
-          import android.Manifest
           import android.app.Activity
           import android.content.Intent
-          import android.content.pm.PackageManager
-          import android.graphics.Color
-          import android.graphics.drawable.GradientDrawable
           import android.media.projection.MediaProjectionManager
           import android.net.Uri
           import android.os.Bundle
           import android.provider.Settings
-          import android.text.InputType
-          import android.view.Gravity
-          import android.widget.Button
-          import android.widget.EditText
-          import android.widget.LinearLayout
-          import android.widget.ScrollView
-          import android.widget.TextView
-          import android.widget.Toast
+          import android.graphics.Color
+          import android.view.ViewGroup
+          import android.widget.*
 
           class MainActivity : Activity() {
-              private val reqCapture = 100
-              private lateinit var keyField: EditText
-              private lateinit var modelField: EditText
-
-              private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-              private fun btn(text: String, color: String): Button = Button(this).apply {
-                  this.text = text
-                  isAllCaps = false
-                  setTextColor(Color.WHITE)
-                  textSize = 16f
-                  background = GradientDrawable().apply {
-                      cornerRadius = dp(12).toFloat()
-                      setColor(Color.parseColor(color))
-                  }
-                  layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(12) }
-              }
-
-              private fun field(hint: String, value: String): EditText = EditText(this).apply {
-                  setHint(hint)
-                  setText(value)
-                  setTextColor(Color.WHITE)
-                  setHintTextColor(Color.GRAY)
-                  inputType = InputType.TYPE_CLASS_TEXT
-                  setSingleLine(true)
-                  layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-              }
-
-              private fun label(t: String, size: Float = 14f, color: String = "#B0B0B0") = TextView(this).apply {
-                  text = t
-                  textSize = size
-                  setTextColor(Color.parseColor(color))
-                  setPadding(0, dp(12), 0, 0)
-              }
+              private lateinit var key: EditText
+              private val captureRequest = 100
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-                  window.statusBarColor = Color.parseColor("#121212")
-                  window.navigationBarColor = Color.parseColor("#121212")
-                  val prefs = getSharedPreferences("cfg", MODE_PRIVATE)
 
-                  val col = LinearLayout(this).apply {
+                  val layout = LinearLayout(this).apply {
                       orientation = LinearLayout.VERTICAL
-                      setPadding(dp(20), dp(32), dp(20), dp(24))
-                      setBackgroundColor(Color.parseColor("#121212"))
+                      setPadding(32, 40, 32, 24)
+                      setBackgroundColor(Color.rgb(18, 18, 18))
                   }
-                  col.addView(label("ШІ-помічник екрана", 26f, "#FFFFFF"))
-                  col.addView(label("Зчитує текст з екрана й відповідає українською. Знімок екрана надсилається до Google Gemini для розпізнавання й аналізу."))
-                  col.addView(label("API-ключ Gemini (безкоштовно: aistudio.google.com/apikey)"))
-                  keyField = field("Вставте API-ключ", prefs.getString("key", "") ?: "")
-                  col.addView(keyField)
-                  col.addView(label("Модель ШІ"))
-                  modelField = field("Назва моделі", prefs.getString("model", "gemini-2.5-flash") ?: "gemini-2.5-flash")
-                  col.addView(modelField)
 
-                  val overlayBtn = btn("1. Дозволити показ поверх програм", "#37474F")
-                  overlayBtn.setOnClickListener {
-                      startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                  fun text(s: String, size: Float = 16f) {
+                      layout.addView(TextView(this).apply {
+                          text = s
+                          textSize = size
+                          setTextColor(Color.WHITE)
+                          setPadding(0, 16, 0, 8)
+                      })
                   }
-                  col.addView(overlayBtn)
 
-                  val startBtn = btn("2. Запустити плаваюче вікно", "#1E88E5")
-                  startBtn.setOnClickListener { startFlow() }
-                  col.addView(startBtn)
-
-                  col.addView(label("Під час запуску Android попросить дозвіл на запис екрана - це обов'язкова системна вимога. Захищені програми (наприклад, банківські) можуть показувати чорний екран."))
-
-                  setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#121212")); addView(col) })
-              }
-
-              private fun saveCfg() {
-                  getSharedPreferences("cfg", MODE_PRIVATE).edit()
-                      .putString("key", keyField.text.toString().trim())
-                      .putString("model", modelField.text.toString().trim().ifEmpty { "gemini-2.5-flash" })
-                      .apply()
-              }
-
-              private fun startFlow() {
-                  saveCfg()
-                  if (keyField.text.toString().trim().isEmpty()) {
-                      Toast.makeText(this, "Спочатку вставте API-ключ", Toast.LENGTH_LONG).show()
-                      return
+                  fun button(s: String, action: () -> Unit) {
+                      layout.addView(Button(this).apply {
+                          text = s
+                          setOnClickListener { action() }
+                      })
                   }
-                  if (!Settings.canDrawOverlays(this)) {
-                      Toast.makeText(this, "Спочатку дайте дозвіл показу поверх програм (кнопка 1)", Toast.LENGTH_LONG).show()
-                      return
+
+                  text("ШІ-помічник екрана", 25f)
+                  text("Введіть API-ключ Gemini:")
+
+                  key = EditText(this).apply {
+                      hint = "API-ключ"
+                      setTextColor(Color.WHITE)
+                      setHintTextColor(Color.GRAY)
                   }
-                  if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                  layout.addView(key)
+
+                  button("Дозволити показ поверх програм") {
+                      startActivity(
+                          Intent(
+                              Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                              Uri.parse("package:$packageName")
+                          )
+                      )
                   }
-                  val mpm = getSystemService(MediaProjectionManager::class.java)
-                  startActivityForResult(mpm.createScreenCaptureIntent(), reqCapture)
+
+                  button("Запустити плаваюче вікно") {
+                      getSharedPreferences("cfg", MODE_PRIVATE)
+                          .edit().putString("key", key.text.toString()).apply()
+
+                      if (!Settings.canDrawOverlays(this)) {
+                          Toast.makeText(this, "Надайте дозвіл спочатку", Toast.LENGTH_LONG).show()
+                          return@button
+                      }
+
+                      val manager = getSystemService(MediaProjectionManager::class.java)
+                      startActivityForResult(manager.createScreenCaptureIntent(), captureRequest)
+                  }
+
+                  setContentView(ScrollView(this).apply { addView(layout) })
               }
 
               @Deprecated("Deprecated in Java")
               override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
                   super.onActivityResult(requestCode, resultCode, data)
-                  if (requestCode != reqCapture) return
-                  if (resultCode != RESULT_OK || data == null) {
-                      Toast.makeText(this, "Дозвіл на захоплення екрана не надано", Toast.LENGTH_LONG).show()
-                      return
+                  if (requestCode == captureRequest && resultCode == RESULT_OK && data != null) {
+                      val intent = Intent(this, OverlayService::class.java).apply {
+                          putExtra("resultCode", resultCode)
+                          putExtra("data", data)
+                      }
+                      startForegroundService(intent)
+                      finish()
                   }
-                  val i = Intent(this, OverlayService::class.java)
-                  i.putExtra("code", resultCode)
-                  i.putExtra("data", data)
-                  startForegroundService(i)
-                  moveTaskToBack(true)
               }
           }
-          EOF_5
-          mkdir -p app/src/main/java/ua/assistant/screenai
-          cat > app/src/main/java/ua/assistant/screenai/AiClient.kt <<'EOF_6'
+          EOF
+
+          cat > app/src/main/java/ua/assistant/screenai/OverlayService.kt <<'EOF'
           package ua.assistant.screenai
 
-          import android.util.Base64
-          import org.json.JSONArray
-          import org.json.JSONObject
+          import android.app.*
+          import android.content.*
+          import android.graphics.*
+          import android.graphics.PixelFormat
+          import android.hardware.display.*
+          import android.media.*
+          import android.media.projection.*
+          import android.os.*
+          import android.view.*
+          import android.view.WindowManager
+          import android.widget.*
+          import android.provider.Settings
+          import java.io.ByteArrayOutputStream
           import java.net.HttpURLConnection
           import java.net.URL
-
-          object AiClient {
-              private const val PROMPT = "На зображенні - знімок екрана телефона. " +
-                  "1) Уважно прочитай весь видимий текст (українською, російською, англійською) у правильному порядку. " +
-                  "2) Визнач запитання та варіанти відповідей, якщо вони є. " +
-                  "3) Дай зрозумілу відповідь українською мовою. Якщо це тест - вкажи найімовірніший варіант і коротко чому. " +
-                  "Не вигадуй інформацію. Якщо текст нечитабельний або даних недостатньо - прямо скажи про це. " +
-                  "Формат: спочатку короткий розпізнаний текст, потім розділ 'Відповідь'."
-
-              fun analyze(key: String, model: String, jpeg: ByteArray): String {
-                  return try {
-                      val parts = JSONArray()
-                          .put(JSONObject().put("text", PROMPT))
-                          .put(JSONObject().put("inline_data", JSONObject()
-                              .put("mime_type", "image/jpeg")
-                              .put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))))
-                      val body = JSONObject()
-                          .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-                          .put("generationConfig", JSONObject().put("temperature", 0.2))
-
-                      val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                          .openConnection() as HttpURLConnection
-                      conn.requestMethod = "POST"
-                      conn.connectTimeout = 20000
-                      conn.readTimeout = 90000
-                      conn.doOutput = true
-                      conn.setRequestProperty("Content-Type", "application/json")
-                      conn.setRequestProperty("x-goog-api-key", key)
-                      conn.outputStream.use { it.write(body.toString().toByteArray()) }
-
-                      val code = conn.responseCode
-                      val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                          ?.bufferedReader()?.use { it.readText() } ?: ""
-                      if (code !in 200..299) {
-                          val hint = when (code) {
-                              400, 403 -> "Перевірте API-ключ і назву моделі."
-                              404 -> "Модель не знайдено - змініть назву моделі."
-                              429 -> "Перевищено безкоштовний ліміт запитів. Спробуйте пізніше."
-                              else -> ""
-                          }
-                          return "Помилка ШІ ($code). $hint\n${text.take(300)}"
-                      }
-                      val cand = JSONObject(text).optJSONArray("candidates")?.optJSONObject(0)
-                      val ps = cand?.optJSONObject("content")?.optJSONArray("parts")
-                      val sb = StringBuilder()
-                      if (ps != null) for (i in 0 until ps.length()) sb.append(ps.getJSONObject(i).optString("text"))
-                      if (sb.isBlank()) "ШІ не повернув відповідь (можливо, заблоковано фільтром)." else sb.toString().trim()
-                  } catch (e: Exception) {
-                      "Помилка мережі або обробки: ${e.message}. Перевірте інтернет."
-                  }
-              }
-          }
-          EOF_6
-          mkdir -p app/src/main/java/ua/assistant/screenai
-          cat > app/src/main/java/ua/assistant/screenai/OverlayService.kt <<'EOF_7'
-          package ua.assistant.screenai
-
-          import android.app.Notification
-          import android.app.NotificationChannel
-          import android.app.NotificationManager
-          import android.app.Service
-          import android.content.Context
-          import android.content.Intent
-          import android.content.pm.ServiceInfo
-          import android.graphics.Bitmap
-          import android.graphics.Color
-          import android.graphics.PixelFormat
-          import android.graphics.drawable.GradientDrawable
-          import android.hardware.display.DisplayManager
-          import android.hardware.display.VirtualDisplay
-          import android.media.Image
-          import android.media.ImageReader
-          import android.media.projection.MediaProjection
-          import android.media.projection.MediaProjectionManager
-          import android.os.Build
-          import android.os.Handler
-          import android.os.IBinder
-          import android.os.Looper
-          import android.view.Gravity
-          import android.view.MotionEvent
-          import android.view.View
-          import android.view.WindowManager
-          import android.widget.Button
-          import android.widget.LinearLayout
-          import android.widget.ScrollView
-          import android.widget.TextView
-          import android.widget.Toast
-          import java.io.ByteArrayOutputStream
+          import android.util.Base64
+          import org.json.JSONObject
+          import org.json.JSONArray
 
           class OverlayService : Service() {
               private lateinit var wm: WindowManager
-              private val main = Handler(Looper.getMainLooper())
-              private var root: LinearLayout? = null
-              private lateinit var lp: WindowManager.LayoutParams
-              private lateinit var body: LinearLayout
-              private lateinit var resultView: TextView
               private var projection: MediaProjection? = null
-              private var vd: VirtualDisplay? = null
               private var reader: ImageReader? = null
-              private var lastImage: Image? = null
+              private var display: VirtualDisplay? = null
+              private var overlay: LinearLayout? = null
+              private var result: TextView? = null
+              private val handler = Handler(Looper.getMainLooper())
               private var busy = false
-              private var minimized = false
 
-              private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
-              override fun onBind(intent: Intent?): IBinder? = null
+              override fun onBind(intent: Intent?) = null
 
               override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-                  if (intent == null || root != null) return START_NOT_STICKY
-                  wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                  startFg()
-                  val code = intent.getIntExtra("code", 0)
-                  val data: Intent? = if (Build.VERSION.SDK_INT >= 33)
-                      intent.getParcelableExtra("data", Intent::class.java)
-                  else @Suppress("DEPRECATION") intent.getParcelableExtra("data")
-                  if (data == null) { stopSelf(); return START_NOT_STICKY }
-                  try {
-                      setupProjection(code, data)
-                      buildOverlay()
-                  } catch (e: Exception) {
-                      Toast.makeText(this, "Не вдалося запустити: ${e.message}", Toast.LENGTH_LONG).show()
+                  createNotification()
+                  wm = getSystemService(WINDOW_SERVICE) as WindowManager
+
+                  val code = intent?.getIntExtra("resultCode", 0) ?: 0
+                  val data = if (Build.VERSION.SDK_INT >= 33)
+                      intent?.getParcelableExtra("data", Intent::class.java)
+                  else
+                      @Suppress("DEPRECATION")
+                      (intent?.getParcelableExtra("data") as? Intent)
+
+                  if (data == null) {
                       stopSelf()
+                      return START_NOT_STICKY
                   }
+
+                  val manager = getSystemService(MediaProjectionManager::class.java)
+                  projection = manager.getMediaProjection(code, data)
+
+                  val bounds = wm.maximumWindowMetrics.bounds
+                  val metrics = resources.displayMetrics
+                  reader = ImageReader.newInstance(
+                      bounds.width(), bounds.height(), PixelFormat.RGBA_8888, 3
+                  )
+
+                  reader!!.setOnImageAvailableListener({ r ->
+                      try {
+                          r.acquireLatestImage()?.let { img ->
+                              latestImage?.close()
+                              latestImage = img
+                          }
+                      } catch (_: Exception) {}
+                  }, handler)
+
+                  display = projection!!.createVirtualDisplay(
+                      "ScreenAI",
+                      bounds.width(),
+                      bounds.height(),
+                      metrics.densityDpi,
+                      DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                      reader!!.surface,
+                      null,
+                      handler
+                  )
+
+                  showOverlay()
                   return START_NOT_STICKY
               }
 
-              private fun startFg() {
-                  val nm = getSystemService(NotificationManager::class.java)
-                  nm.createNotificationChannel(NotificationChannel("ch", "ШІ-помічник", NotificationManager.IMPORTANCE_LOW))
-                  val n = Notification.Builder(this, "ch")
-                      .setContentTitle("ШІ-помічник екрана працює")
+              private var latestImage: Image? = null
+
+              private fun createNotification() {
+                  val channel = "screen_ai"
+                  val manager = getSystemService(NotificationManager::class.java)
+                  manager.createNotificationChannel(
+                      NotificationChannel(channel, "Screen AI", NotificationManager.IMPORTANCE_LOW)
+                  )
+                  val notification = Notification.Builder(this, channel)
+                      .setContentTitle("ШІ-помічник екрана")
                       .setContentText("Плаваюче вікно активне")
                       .setSmallIcon(android.R.drawable.ic_menu_camera)
                       .build()
-                  startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+
+                  startForeground(1, notification)
               }
 
-              private fun setupProjection(code: Int, data: Intent) {
-                  val mpm = getSystemService(MediaProjectionManager::class.java)
-                  val p = mpm.getMediaProjection(code, data)
-                  p.registerCallback(object : MediaProjection.Callback() {
-                      override fun onStop() { main.post { stopSelf() } }
-                  }, main)
-                  projection = p
-                  val b = wm.maximumWindowMetrics.bounds
-                  val w = b.width()
-                  val h = b.height()
-                  val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
-                  r.setOnImageAvailableListener({ rd ->
-                      val img = try { rd.acquireLatestImage() } catch (e: Exception) { null }
-                      if (img != null) { lastImage?.close(); lastImage = img }
-                  }, main)
-                  reader = r
-                  vd = p.createVirtualDisplay("cap", w, h, resources.displayMetrics.densityDpi,
-                      DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, main)
+              private fun showOverlay() {
+                  val box = LinearLayout(this).apply {
+                      orientation = LinearLayout.VERTICAL
+                      setPadding(16, 12, 16, 12)
+                      setBackgroundColor(Color.rgb(30, 30, 30))
+                  }
+
+                  val header = TextView(this).apply {
+                      text = "ШІ-помічник     —     ✕"
+                      textSize = 16f
+                      setTextColor(Color.WHITE)
+                      setPadding(8, 8, 8, 12)
+                      setOnClickListener { stopSelf() }
+                  }
+                  box.addView(header)
+
+                  val scan = Button(this).apply {
+                      text = "Зчитати екран"
+                      setOnClickListener { captureAndAnalyze() }
+                  }
+                  box.addView(scan)
+
+                  result = TextView(this).apply {
+                      text = "Натисніть кнопку для розпізнавання."
+                      textSize = 14f
+                      setTextColor(Color.WHITE)
+                      setPadding(8, 12, 8, 8)
+                  }
+                  box.addView(result)
+
+                  val params = WindowManager.LayoutParams(
+                      300,
+                      WindowManager.LayoutParams.WRAP_CONTENT,
+                      WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                      PixelFormat.TRANSLUCENT
+                  ).apply {
+                      gravity = Gravity.TOP or Gravity.START
+                      x = 20
+                      y = 120
+                  }
+
+                  header.setOnTouchListener(object : View.OnTouchListener {
+                      var sx = 0
+                      var sy = 0
+                      var rx = 0f
+                      var ry = 0f
+
+                      override fun onTouch(v: View, e: MotionEvent): Boolean {
+                          when (e.action) {
+                              MotionEvent.ACTION_DOWN -> {
+                                  sx = params.x
+                                  sy = params.y
+                                  rx = e.rawX
+                                  ry = e.rawY
+                              }
+                              MotionEvent.ACTION_MOVE -> {
+                                  params.x = sx + (e.rawX - rx).toInt()
+                                  params.y = sy + (e.rawY - ry).toInt()
+                                  wm.updateViewLayout(box, params)
+                              }
+                          }
+                          return true
+                      }
+                  })
+
+                  overlay = box
+                  wm.addView(box, params)
               }
 
-              private fun roundBg(color: String, radius: Int) = GradientDrawable().apply {
-                  cornerRadius = dp(radius).toFloat()
-                  setColor(Color.parseColor(color))
+              private fun captureAndAnalyze() {
+                  if (busy) return
+                  val image = latestImage
+                  if (image == null) {
+                      result?.text = "Кадр екрана ще не отримано. Спробуйте ще раз."
+                      return
+                  }
+
+                  val key = getSharedPreferences("cfg", MODE_PRIVATE)
+                      .getString("key", "") ?: ""
+
+                  if (key.isBlank()) {
+                      result?.text = "Не вказано API-ключ Gemini."
+                      return
+                  }
+
+                  busy = true
+                  result?.text = "Аналізую екран…"
+
+                  Thread {
+                      try {
+                          val plane = image.planes[0]
+                          val width = image.width
+                          val height = image.height
+                          val paddedWidth = width + (plane.rowStride - plane.pixelStride * width) / plane.pixelStride
+                          val bitmap = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
+                          bitmap.copyPixelsFromBuffer(plane.buffer)
+                          val cropped = Bitmap.createBitmap(bitmap, 0, 0, width, height)
+                          val output = ByteArrayOutputStream()
+                          cropped.compress(Bitmap.CompressFormat.JPEG, 85, output)
+                          val encoded = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+
+                          val body = JSONObject().apply {
+                              put("contents", JSONArray().put(JSONObject().apply {
+                                  put("parts", JSONArray().put(JSONObject().apply {
+                                      put("text", "Прочитай видимий текст на зображенні та поясни його українською. Якщо є запитання, допоможи розібратися з ними.")
+                                  }).put(JSONObject().apply {
+                                      put("inline_data", JSONObject().apply {
+                                          put("mime_type", "image/jpeg")
+                                          put("data", encoded)
+                                      })
+                                  }))
+                              }))
+                          }
+
+                          val model = "gemini-2.5-flash"
+                          val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key")
+                          val connection = url.openConnection() as HttpURLConnection
+                          connection.requestMethod = "POST"
+                          connection.setRequestProperty("Content-Type", "application/json")
+                          connection.doOutput = true
+                          connection.outputStream.use { it.write(body.toString().toByteArray()) }
+
+                          val response = connection.inputStream.bufferedReader().readText()
+                          val text = JSONObject(response)
+                              .getJSONArray("candidates")
+                              .getJSONObject(0)
+                              .getJSONObject("content")
+                              .getJSONArray("parts")
+                              .getJSONObject(0)
+                              .getString("text")
+
+                          handler.post {
+                              result?.text = text
+                              busy = false
+                          }
+                      } catch (e: Exception) {
+                          handler.post {
+                              result?.text = "Помилка: ${e.message}"
+                              busy = false
+                          }
+                      }
+                  }.start()
               }
 
-              private fun smallBtn(t: String, color: String) = Button(this).apply {
-                  text = t
-                  isAllCaps = false
-                  setTextColor(Color.WHITE)
-                  textSize = 14f
-                  minWidth = 0
-                  minimumWidth = 0
-                  m
+              override fun onDestroy() {
+                  try { overlay?.let { wm.removeView(it) } } catch (_: Exception) {}
+                  latestImage?.close()
+                  display?.release()
+                  reader?.close()
+                  projection?.stop()
+                  super.onDestroy()
+              }
+          }
+          EOF
+
+      - name: Build release APK
+        run: gradle -p proj assembleRelease --no-daemon --stacktrace
+
+      - name: Verify APK
+        run: test -f proj/app/build/outputs/apk/release/app-release.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Helpyn-APK
+          path: proj/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp proj/app/build/outputs/apk/release/app-release.apk app-release.apk
+          gh release create "v${{ github.run_number }}" app-release.apk --title "APK v${{ github.run_number }}" --notes "Готовий APK"
+          
