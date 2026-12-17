@@ -141,7 +141,6 @@ jobs:
           import android.os.Bundle
           import android.provider.Settings
           import android.graphics.Color
-          import android.view.ViewGroup
           import android.widget.*
 
           class MainActivity : Activity() {
@@ -237,13 +236,12 @@ jobs:
           import android.view.*
           import android.view.WindowManager
           import android.widget.*
-          import android.provider.Settings
-          import java.io.ByteArrayOutputStream
-          import java.net.HttpURLConnection
-          import java.net.URL
           import android.util.Base64
           import org.json.JSONObject
           import org.json.JSONArray
+          import java.io.ByteArrayOutputStream
+          import java.net.HttpURLConnection
+          import java.net.URL
 
           class OverlayService : Service() {
               private lateinit var wm: WindowManager
@@ -275,6 +273,20 @@ jobs:
 
                   val manager = getSystemService(MediaProjectionManager::class.java)
                   projection = manager.getMediaProjection(code, data)
+
+                  // FIX: register callback before starting screen capture.
+                  projection!!.registerCallback(
+                      object : MediaProjection.Callback() {
+                          override fun onStop() {
+                              display?.release()
+                              display = null
+                              reader?.close()
+                              reader = null
+                              stopSelf()
+                          }
+                      },
+                      handler
+                  )
 
                   val bounds = wm.maximumWindowMetrics.bounds
                   val metrics = resources.displayMetrics
@@ -446,9 +458,8 @@ jobs:
                           connection.doOutput = true
                           connection.outputStream.use { it.write(body.toString().toByteArray()) }
 
-                          val response = connection.inputStream.bufferedReader().readText()
-                          val text = JSONObject(response)
-                              .getJSONArray("candidates")
+                          val response = JSONObject(connection.inputStream.bufferedReader().readText())
+                          val text = response.getJSONArray("candidates")
                               .getJSONObject(0)
                               .getJSONObject("content")
                               .getJSONArray("parts")
